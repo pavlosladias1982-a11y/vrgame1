@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Egypt Chamber VR Tour</title>
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; font-family: Arial, sans-serif; }
+    .overlay {
+      position: fixed; left: 12px; right: 12px; top: 12px; z-index: 10;
+      color: white; background: rgba(0,0,0,.45); padding: 10px 12px;
+      border-radius: 10px; line-height: 1.4; font-size: 14px;
+      backdrop-filter: blur(4px);
+    }
+    .overlay b { color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="overlay">
+    <b>VR περιήγηση</b><br>
+    Στόχευσε ένα μικρό hotspot στο δάπεδο για 3 δευτερόλεπτα για teleport.<br>
+    Σε desktop μπορείς και με κλικ. Σε VR πάτησε <b>Enter VR</b>.
+  </div>
+
+  <a-scene renderer="colorManagement: true; physicallyCorrectLights: true" background="color: #000" vr-mode-ui="enabled: true">
+    <a-assets>
+      <a-asset-item id="chamberModel" src="assets/egypt_chamber_model.glb"></a-asset-item>
+    </a-assets>
+
+    <a-entity id="rig" position="-2.45 1.60 8.0" rotation="0 0 0">
+      <a-entity id="camera" camera look-controls wasd-controls-enabled="false" position="0 0 0">
+        <a-entity
+          cursor="fuse: true; fuseTimeout: 3000"
+          raycaster="objects: .clickable; far: 20"
+          position="0 0 -1"
+          geometry="primitive: ring; radiusInner: 0.008; radiusOuter: 0.014"
+          material="color: white; shader: flat; opacity: 0.95"
+          animation__fusing="property: scale; startEvents: fusing; dur: 3000; from: 1 1 1; to: 0.2 0.2 0.2"
+          animation__mouseleave="property: scale; startEvents: mouseleave; dur: 150; to: 1 1 1">
+        </a-entity>
+      </a-entity>
+    </a-entity>
+
+    <a-entity light="type: ambient; intensity: 1.0"></a-entity>
+    <a-entity light="type: directional; intensity: 0.5" position="1 3 2"></a-entity>
+
+    <a-entity id="modelRoot" gltf-model="#chamberModel" scale="0.001 0.001 0.001" position="0 0 0"></a-entity>
+    <a-entity id="hotspotRoot"></a-entity>
+  </a-scene>
+
+  <script>
+    const HOTSPOT_COLOR = '#7dd3fc';
+    const HOTSPOT_OPACITY = 0.5;
+    const HOTSPOT_RADIUS = 0.07;
+    const HOTSPOT_Y = 0.16;
+
+    function createHotspot(root, item) {
+      const holder = document.createElement('a-entity');
+      holder.setAttribute('position', item.position.join(' '));
+      holder.setAttribute('class', 'clickable');
+      holder.dataset.target = JSON.stringify(item.position);
+
+      const disc = document.createElement('a-circle');
+      disc.setAttribute('rotation', '-90 0 0');
+      disc.setAttribute('radius', item.radius || HOTSPOT_RADIUS);
+      disc.setAttribute('material', `color: ${HOTSPOT_COLOR}; opacity: ${HOTSPOT_OPACITY}; shader: flat; side: double`);
+      holder.appendChild(disc);
+
+      const ring = document.createElement('a-ring');
+      ring.setAttribute('rotation', '-90 0 0');
+      ring.setAttribute('radius-inner', (item.radius || HOTSPOT_RADIUS) + 0.012);
+      ring.setAttribute('radius-outer', (item.radius || HOTSPOT_RADIUS) + 0.022);
+      ring.setAttribute('material', 'color: white; opacity: 0.9; shader: flat; side: double');
+      holder.appendChild(ring);
+
+      holder.addEventListener('click', () => teleportTo(item.position));
+      root.appendChild(holder);
+    }
+
+    function teleportTo(position) {
+      const rig = document.getElementById('rig');
+      const current = rig.getAttribute('position');
+      rig.setAttribute('position', `${position[0]} ${current.y} ${position[2]}`);
+    }
+
+    fetch('assets/teleport_points.json')
+      .then(r => r.json())
+      .then(data => {
+        const root = document.getElementById('hotspotRoot');
+        const rig = document.getElementById('rig');
+        if (data.start?.position) {
+          rig.setAttribute('position', data.start.position.join(' '));
+        }
+        (data.hotspots || []).forEach(item => {
+          if (!item.position || item.position.length < 3) return;
+          if (!item.radius) item.radius = HOTSPOT_RADIUS;
+          if (typeof item.position[1] !== 'number') item.position[1] = HOTSPOT_Y;
+          createHotspot(root, item);
+        });
+      })
+      .catch(err => {
+        console.error('Teleport points failed to load', err);
+        alert('Δεν φορτώθηκαν τα teleport points. Βεβαιώσου ότι ανέβηκαν το index.html και ο φάκελος assets μαζί.');
+      });
+  </script>
+</body>
+</html>
